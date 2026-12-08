@@ -99,7 +99,7 @@ export const Config = Schema.object({
   watchProxy: Schema.boolean().default(true),
   /** Retry interval in milliseconds. 重试间隔（毫秒）。 */
   watchIntervalMs: Schema.number().default(10000),
-  /** Extra NO_PROXY entries (comma separated). loopback is guaranteed by the official library. 额外追加到 NO_PROXY 的条目；loopback 由官方库自动保证。 */
+  /** Extra NO_PROXY entries, including IPv4 CIDR blocks. 额外的直连条目，支持 IPv4 CIDR。 */
   noProxy: Schema.string().default(''),
 
   // ---- Certificates 证书 ----
@@ -424,6 +424,47 @@ export function normalizeProxyOverride(override) {
     });
 }
 
+// DSH publishes the expanded list as an environment variable. Leave room for
+// the four loopback entries it appends and the terminating NUL on Windows.
+const MAX_NO_PROXY_LENGTH = 32_767 - ',localhost,127.0.0.1,::1,[::1]'.length - 1;
+
+/** Expand configured IPv4 CIDRs into the literal hosts the DSH matcher accepts. */
+export function expandNoProxy(noProxy) {
+  if (!noProxy.includes('/')) return noProxy;
+
+  const entries = new Set();
+  let length = 0;
+  function add(host) {
+    if (entries.has(host)) return;
+    length += (entries.size ? 1 : 0) + host.length;
+    if (length > MAX_NO_PROXY_LENGTH) {
+      throw new RangeError('IPv4 CIDR 直连列表展开后超出 Windows 环境变量长度限制');
+    }
+    entries.add(host);
+  }
+
+  for (const rawEntry of noProxy.split(',')) {
+    const entry = rawEntry.trim();
+    if (!entry) continue;
+    if (!entry.includes('/')) {
+      add(entry);
+      continue;
+    }
+
+    const match = /^([^/]+)\/(0|[1-9][0-9]?)$/.exec(entry);
+    if (!match || !net.isIPv4(match[1]) || Number(match[2]) > 32) {
+      throw new TypeError(`无效的 IPv4 CIDR 直连条目：${entry}`);
+    }
+    const address = match[1].split('.').reduce((value, octet) => value * 256 + Number(octet), 0);
+    const size = 2 ** (32 - Number(match[2]));
+    const first = address - address % size;
+    for (let ip = first; ip < first + size; ip += 1) {
+      add([ip >>> 24, (ip >>> 16) & 255, (ip >>> 8) & 255, ip & 255].join('.'));
+    }
+  }
+  return [...entries].join(',');
+}
+
 /**
  * Probe which local ports have a proxy listening.
  * 探测本机哪些端口有代理在监听。
@@ -623,10 +664,11 @@ export async function installProxy(config) {
   }
 
   try {
+    const noProxy = expandNoProxy(decision.noProxy);
     const values = {
       http_proxy: decision.url,
       https_proxy: decision.url,
-      ...(decision.noProxy ? { no_proxy: decision.noProxy } : {}),
+      ...(noProxy ? { no_proxy: noProxy } : {}),
     };
     const diagnostics = [];
     proxyDisposer = await mod.installProxyFromEnvironment(makeEnvLookup(values), (message) => {

@@ -167,7 +167,9 @@ installGlobalProxy(policy) {
 | `probeTimeoutMs` | `600` | 每个端口的探测超时 |
 | `watchProxy` | `true` | 首次没检测到代理时按间隔重试（救"先开 DSH 后开加速器"） |
 | `watchIntervalMs` | `10000` | 重试间隔（毫秒） |
-| `noProxy` | `''` | 追加的直连条目（逗号分隔）。loopback 由官方库无条件保证 |
+| `noProxy` | `''` | 逗号分隔的直连条目。支持主机名、IP、`主机:端口` 和 IPv4 CIDR，例如 `192.168.31.0/24,internal.example.com`。回环地址由 DSH 自动补上 |
+
+插件装配代理时会将 IPv4 CIDR 展开为单个 IP。展开后的列表必须能放进 Windows 环境变量，过大的网段会在状态文件的 `proxy.reason` 中报告错误。若自动模式沿用启动环境里的代理，直连规则仍由启动器管理。Windows 注册表的绕过规则与这里手动填写的 CIDR 配置各自独立。
 
 ### 证书
 

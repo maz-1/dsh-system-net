@@ -49,6 +49,19 @@ test('没有 http/https 项时返回 null（不瞎猜）/ no http/https entry yi
   assert.equal(mod.normalizeProxyServer(null), null);
 });
 
+test('IPv4 CIDR keeps the network boundary and deduplicates overlapping rules', () => {
+  assert.equal(mod.expandNoProxy('192.168.31.6,192.168.31.5/30,192.168.31.7/32,api.local:8317'),
+    '192.168.31.6,192.168.31.4,192.168.31.5,192.168.31.7,api.local:8317');
+  assert.equal(mod.expandNoProxy('255.255.255.254/31'), '255.255.255.254,255.255.255.255');
+});
+
+test('invalid and oversized CIDRs fail instead of installing a partial bypass list', () => {
+  for (const value of ['192.168.31.0/33', '192.168.31.0/24:8317', '999.168.31.0/24', 'fd00::/64']) {
+    assert.throws(() => mod.expandNoProxy(`api.local,${value}`), TypeError);
+  }
+  assert.throws(() => mod.expandNoProxy('0.0.0.0/0'), RangeError);
+});
+
 // ── normalizeProxyOverride ─────────────────────────────────────
 test('裸 * 必须被丢掉（否则代理会整体失效）/ a bare * must be dropped (it would disable the proxy)', () => {
   assert.deepEqual(mod.normalizeProxyOverride('*'), []);

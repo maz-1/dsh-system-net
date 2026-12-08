@@ -169,7 +169,9 @@ Override in your profile's `cordis.patch.yml`:
 | `probeTimeoutMs` | `600` | per-port probe timeout |
 | `watchProxy` | `true` | retry at an interval when no proxy was found at startup |
 | `watchIntervalMs` | `10000` | retry interval (ms) |
-| `noProxy` | `''` | extra bypass entries (comma separated). loopback is always guaranteed by the official library |
+| `noProxy` | `''` | comma-separated bypass entries. Accepts hostnames, IP addresses, `host:port`, and IPv4 CIDR such as `192.168.31.0/24,internal.example.com`. DSH always adds loopback addresses |
+
+When the plugin installs a proxy, it expands IPv4 CIDRs into individual IP addresses. The expanded list must fit in a Windows environment variable. If it is too large, the plugin reports an error in the status file's `proxy.reason`. When auto mode keeps the launch environment's proxy, the launcher continues to manage bypass rules. Windows registry bypass rules are handled separately from explicit CIDR entries in this setting.
 
 ### Certificates
 
